@@ -1,14 +1,16 @@
 package com.logisphere.order_service.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
@@ -20,36 +22,37 @@ import com.logisphere.order_service.dto.InventoryResponse;
 import com.logisphere.order_service.dto.OrderItemRequest;
 import com.logisphere.order_service.dto.OrderRequest;
 import com.logisphere.order_service.entity.Order;
+import com.logisphere.order_service.entity.OrderIdempotencyKey;
 import com.logisphere.order_service.entity.OrderItem;
 import com.logisphere.order_service.entity.OrderStatus;
+import com.logisphere.order_service.repository.OrderIdempotencyKeyRepository;
 import com.logisphere.order_service.repository.OrderRepository;
 
 @Service
 public class OrderService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
-    private static final long IDEMPOTENCY_TTL_MS = 10 * 60 * 1000L;
-    private static final int MAX_IDEMPOTENCY_ENTRIES = 1000;
 
-    private record IdempotencyEntry(Long orderId, long createdAtMs) {}
     private record DeductedStock(Long productId, int quantity) {}
     private record ValidatedLine(Long productId, int quantity, BigDecimal authoritativePrice, String productName, String imageUrl) {}
 
     private final OrderRepository orderRepository;
+    private final OrderIdempotencyKeyRepository idempotencyKeyRepository;
     private final InventoryClient inventoryClient;
     private final ShipmentClient shipmentClient;
     private final ProductClient productClient;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final ConcurrentHashMap<String, IdempotencyEntry> idempotencyCache = new ConcurrentHashMap<>();
 
     public OrderService(
             OrderRepository orderRepository,
+            OrderIdempotencyKeyRepository idempotencyKeyRepository,
             InventoryClient inventoryClient,
             ShipmentClient shipmentClient,
             ProductClient productClient,
             KafkaTemplate<String, String> kafkaTemplate) {
         this.orderRepository = orderRepository;
+        this.idempotencyKeyRepository = idempotencyKeyRepository;
         this.inventoryClient = inventoryClient;
         this.shipmentClient = shipmentClient;
         this.productClient = productClient;
@@ -64,13 +67,15 @@ public class OrderService {
         String cleanKey = (idempotencyKey != null && !idempotencyKey.isBlank())
                 ? idempotencyKey.trim()
                 : null;
+        if (cleanKey != null && cleanKey.length() > 128) {
+            throw new IllegalArgumentException("Idempotency-Key must be at most 128 characters");
+        }
 
         if (cleanKey != null) {
-            pruneExpiredKeys();
-            IdempotencyEntry existing = idempotencyCache.get(cleanKey);
-            if (existing != null && (System.currentTimeMillis() - existing.createdAtMs()) < IDEMPOTENCY_TTL_MS) {
-                return orderRepository.findById(existing.orderId())
-                        .orElseThrow(() -> new RuntimeException("Order not found for idempotency key"));
+            Optional<OrderIdempotencyKey> existing = idempotencyKeyRepository.findById(cleanKey);
+            if (existing.isPresent()) {
+                return orderRepository.findById(existing.get().getOrderId())
+                        .orElseThrow(() -> new IllegalStateException("Order not found for idempotency key"));
             }
         }
 
@@ -159,13 +164,25 @@ public class OrderService {
             order.setTotalAmount(total);
 
             savedOrder = orderRepository.save(order);
+
+            if (cleanKey != null) {
+                try {
+                    idempotencyKeyRepository.save(
+                            new OrderIdempotencyKey(cleanKey, savedOrder.getId(), LocalDateTime.now())
+                    );
+                } catch (DataIntegrityViolationException dupEx) {
+                    // Concurrent request already persisted this idempotency key; compensate & return winner.
+                    compensateInventory(deducted);
+                    deducted.clear();
+                    orderRepository.delete(savedOrder);
+                    OrderIdempotencyKey winner = idempotencyKeyRepository.findById(cleanKey)
+                            .orElseThrow(() -> dupEx);
+                    return orderRepository.findById(winner.getOrderId()).orElseThrow(() -> dupEx);
+                }
+            }
         } catch (Exception ex) {
             compensateInventory(deducted);
             throw ex;
-        }
-
-        if (cleanKey != null) {
-            idempotencyCache.put(cleanKey, new IdempotencyEntry(savedOrder.getId(), System.currentTimeMillis()));
         }
 
         try {
@@ -204,13 +221,6 @@ public class OrderService {
                 log.error("CRITICAL: Failed to compensate inventory for product {} (+{}): {}",
                         stock.productId(), stock.quantity(), ce.getMessage());
             }
-        }
-    }
-
-    private void pruneExpiredKeys() {
-        long now = System.currentTimeMillis();
-        if (idempotencyCache.size() > MAX_IDEMPOTENCY_ENTRIES) {
-            idempotencyCache.entrySet().removeIf(e -> (now - e.getValue().createdAtMs()) >= IDEMPOTENCY_TTL_MS);
         }
     }
 

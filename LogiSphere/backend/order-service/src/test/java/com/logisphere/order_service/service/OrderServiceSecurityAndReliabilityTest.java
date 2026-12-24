@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,8 @@ import com.logisphere.order_service.dto.InventoryResponse;
 import com.logisphere.order_service.dto.OrderItemRequest;
 import com.logisphere.order_service.dto.OrderRequest;
 import com.logisphere.order_service.entity.Order;
+import com.logisphere.order_service.entity.OrderIdempotencyKey;
+import com.logisphere.order_service.repository.OrderIdempotencyKeyRepository;
 import com.logisphere.order_service.repository.OrderRepository;
 import com.logisphere.order_service.security.JwtTokenUtil;
 
@@ -39,6 +42,7 @@ class OrderServiceSecurityAndReliabilityTest {
 
     private static final String TEST_SECRET = "TestLogiSphereSecretKeyForUnitTestsOnly2026_123456";
     private OrderRepository orderRepository;
+    private OrderIdempotencyKeyRepository idempotencyKeyRepository;
     private InventoryClient inventoryClient;
     private ShipmentClient shipmentClient;
     private ProductClient productClient;
@@ -55,11 +59,14 @@ class OrderServiceSecurityAndReliabilityTest {
     @BeforeEach
     void setUp() {
         orderRepository = mock(OrderRepository.class);
+        idempotencyKeyRepository = mock(OrderIdempotencyKeyRepository.class);
         inventoryClient = mock(InventoryClient.class);
         shipmentClient = mock(ShipmentClient.class);
         productClient = mock(ProductClient.class);
         kafkaTemplate = mock(KafkaTemplate.class);
-        orderService = new OrderService(orderRepository, inventoryClient, shipmentClient, productClient, kafkaTemplate);
+        orderService = new OrderService(
+                orderRepository, idempotencyKeyRepository, inventoryClient, shipmentClient, productClient, kafkaTemplate
+        );
         orderController = new OrderController(orderService, orderRepository);
     }
 
@@ -90,6 +97,7 @@ class OrderServiceSecurityAndReliabilityTest {
 
     @Test
     void createOrder_usesAuthoritativeProductPrice_ignoringTamperedClientPrice() {
+        when(idempotencyKeyRepository.findById("idem-price-1")).thenReturn(Optional.empty());
         when(productClient.getProduct(10L)).thenReturn(Map.of(
                 "id", 10L, "name", "Widget", "price", 250.50, "imageUrl", "https://example.com/w.png"
         ));
@@ -108,6 +116,7 @@ class OrderServiceSecurityAndReliabilityTest {
         assertEquals(0, new BigDecimal("501.00").compareTo(saved.getTotalAmount()));
         assertEquals(0, new BigDecimal("250.50").compareTo(saved.getItems().get(0).getPrice()));
         verify(inventoryClient, times(1)).removeStock(10L, 2);
+        verify(idempotencyKeyRepository, times(1)).save(any(OrderIdempotencyKey.class));
         verify(kafkaTemplate, times(1)).send(eq("order.created"), eq("99"), anyString());
     }
 
@@ -127,27 +136,18 @@ class OrderServiceSecurityAndReliabilityTest {
     }
 
     @Test
-    void createOrder_withSameIdempotencyKey_doesNotDeductTwice() {
-        when(productClient.getProduct(10L)).thenReturn(Map.of("id", 10L, "name", "Widget", "price", 50));
-        InventoryResponse inv = new InventoryResponse();
-        inv.setProductId(10L);
-        inv.setQuantity(5);
-        when(inventoryClient.getInventory(10L)).thenReturn(inv);
+    void createOrder_withExistingPersistentIdempotencyKey_doesNotDeductTwice() {
         Order persisted = new Order();
         ReflectionTestUtils.setField(persisted, "id", 42L);
-        when(orderRepository.save(any(Order.class))).thenAnswer(a -> {
-            Order o = a.getArgument(0);
-            ReflectionTestUtils.setField(o, "id", 42L);
-            return o;
-        });
+        when(idempotencyKeyRepository.findById("same-key-1"))
+                .thenReturn(Optional.of(new OrderIdempotencyKey("same-key-1", 42L, LocalDateTime.now())));
         when(orderRepository.findById(42L)).thenReturn(Optional.of(persisted));
 
-        Order first = orderService.createOrder(makeRequest(5L, 10L, 1, new BigDecimal("50")), "same-key-1");
-        Order second = orderService.createOrder(makeRequest(5L, 10L, 1, new BigDecimal("50")), "same-key-1");
+        Order result = orderService.createOrder(makeRequest(5L, 10L, 1, new BigDecimal("50")), "same-key-1");
 
-        assertEquals(42L, first.getId());
-        assertEquals(42L, second.getId());
-        verify(inventoryClient, times(1)).removeStock(10L, 1);
+        assertEquals(42L, result.getId());
+        verifyNoInteractions(inventoryClient);
+        verifyNoInteractions(productClient);
     }
 
     @Test

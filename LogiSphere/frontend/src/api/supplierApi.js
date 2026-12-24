@@ -37,6 +37,8 @@ export const supplierApi = {
 
     updateProduct: (id, productData) => api.put(`/products/${id}`, productData),
 
+    deleteProduct: (id) => api.delete(`/products/${id}`),
+
     getInventoryForProduct: (productId) => api.get(`/inventory/${productId}`),
 
     addStock: (productId, quantity) => api.post(`/inventory/${productId}/add?quantity=${quantity}`),

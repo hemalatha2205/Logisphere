@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -178,6 +179,41 @@ public class ProductController {
 
         Product savedProduct = productRepository.save(existingProduct);
         return ResponseEntity.ok(savedProduct);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteProduct(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(java.util.Map.of("error", "Authentication required."));
+        }
+        String role = JwtTokenUtil.extractRole(authHeader);
+        if (role == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(java.util.Map.of("error", "Invalid or expired token."));
+        }
+
+        Product existingProduct = productRepository.findById(id).orElse(null);
+        if (existingProduct == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        if ("SUPPLIER".equals(role)) {
+            Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
+            if (jwtUserId == null || !jwtUserId.equals(existingProduct.getSupplierId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(java.util.Map.of("error", "You can only delete your own products."));
+            }
+        } else if (!"ADMIN".equals(role)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(java.util.Map.of("error", "Only administrators or owning suppliers can delete products."));
+        }
+
+        productRepository.deleteById(id);
+        return ResponseEntity.ok(java.util.Map.of("message", "Product deleted successfully.", "id", id));
     }
 
     @GetMapping

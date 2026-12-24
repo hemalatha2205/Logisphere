@@ -28,9 +28,9 @@ All 12 containers communicate on the bridge network `logisphere-net`:
 | `order-service` | `product-service` | REST `GET /products/supplier/{id}` | Forwarded user JWT | Resolve supplier's product IDs |
 | `order-service` | `inventory-service` | REST `GET /inventory/{id}`, `POST /remove`, `POST /add` | `X-Internal-Service-Token` | Check, atomically deduct & compensate stock |
 | `order-service` | `shipment-service` | REST `POST /shipments` | `X-Internal-Service-Token` | Initialize shipment record |
-| `order-service` | `shipment-service` | Kafka `order.created` | Internal broker | Notify order creation (idempotent consumer) |
+| `order-service` | `shipment-service` | Kafka `order.created` | Internal broker | Async fallback shipment creation (idempotent if REST succeeded) |
 | `shipment-service` | `delivery-service` | REST `GET /delivery-persons/user/{id}/assignments`, `POST /assignments/auto-assign` | `X-Internal-Service-Token` | Driver ownership check & auto-assign |
-| `shipment-service` | `order-service`, `delivery-service` | Kafka `shipment.status.updated` | Internal broker | Sync order status & complete assignment |
+| `shipment-service` | `order-service`, `delivery-service` | Kafka `shipment.status.updated` | Internal broker | Sync order status (`PACKED`/`SHIPPED`/`DELIVERED`) & delivery assignment (`PICKED_UP`/`COMPLETED`) |
 
 ## 4. Shipment Lifecycle State Machine
 

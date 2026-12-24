@@ -100,9 +100,11 @@ docker compose stop
 ```powershell
 # Backend unit & security tests
 cd LogiSphere\backend\auth-service; mvn -B test -Dtest=AuthServiceDeliveryTest
-cd LogiSphere\backend\delivery-service; mvn -B test "-Dtest=ShipmentStatusListenerTest,DeliveryAssignmentServiceTest,DeliveryPersonServiceTest"
-cd LogiSphere\backend\order-service; mvn -B test -Dtest=OrderServiceSecurityAndReliabilityTest
+cd LogiSphere\backend\product-service; mvn -B test -Dtest=ProductDeleteSecurityTest
 cd LogiSphere\backend\inventory-service; mvn -B test -Dtest=InventorySecurityTest
+cd LogiSphere\backend\order-service; mvn -B test -Dtest=OrderServiceSecurityAndReliabilityTest
+cd LogiSphere\backend\shipment-service; mvn -B test -Dtest=OrderCreatedListenerTest
+cd LogiSphere\backend\delivery-service; mvn -B test "-Dtest=ShipmentStatusListenerTest,DeliveryAssignmentServiceTest,DeliveryPersonServiceTest"
 
 # Frontend production build
 cd LogiSphere\frontend; npm run build

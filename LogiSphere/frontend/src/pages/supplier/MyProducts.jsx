@@ -2,13 +2,27 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { supplierApi } from "../../api/supplierApi";
-import { Plus, Edit2, Search, Package } from "lucide-react";
+import { Plus, Edit2, Trash2, Search, Package } from "lucide-react";
 
 export default function MyProducts() {
   const { user } = useAuth();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+
+  const handleDelete = async (product) => {
+    if (!window.confirm(`Delete "${product.name}"? This action cannot be undone.`)) {
+      return;
+    }
+    setDeleteError("");
+    try {
+      await supplierApi.deleteProduct(product.id);
+      setProducts((prev) => prev.filter((p) => p.id !== product.id));
+    } catch (err) {
+      setDeleteError(err.response?.data?.error || "Failed to delete product.");
+    }
+  };
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -47,6 +61,11 @@ export default function MyProducts() {
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+        {deleteError && (
+          <div className="m-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+            {deleteError}
+          </div>
+        )}
         <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center">
           <div className="relative w-full max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -99,13 +118,22 @@ export default function MyProducts() {
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-600">{product.category}</td>
                   <td className="px-6 py-4 font-medium text-gray-900">${product.price.toFixed(2)}</td>
-                  <td className="px-6 py-4 text-right">
-                    <Link
-                      to={`/supplier/products/${product.id}/edit`}
-                      className="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-md"
-                    >
-                      <Edit2 size={16} /> Edit
-                    </Link>
+                  <td className="px-6 py-4 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-2">
+                      <Link
+                        to={`/supplier/products/${product.id}/edit`}
+                        className="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-md"
+                      >
+                        <Edit2 size={16} /> Edit
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(product)}
+                        className="inline-flex items-center gap-1 text-sm font-medium text-red-600 hover:text-red-800 bg-red-50 px-3 py-1.5 rounded-md border-0 cursor-pointer"
+                      >
+                        <Trash2 size={16} /> Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

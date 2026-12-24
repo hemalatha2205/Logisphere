@@ -59,7 +59,7 @@ class ShipmentStatusListenerTest {
     }
 
     @Test
-    void testHandleShipmentStatusUpdated_OtherStatus_DoesNotComplete() {
+    void testHandleShipmentStatusUpdated_Shipped_MarksPickedUp() {
         String eventJson = """
             {
                 "eventId": "evt-123",
@@ -72,6 +72,7 @@ class ShipmentStatusListenerTest {
 
         listener.handleShipmentStatusUpdated(eventJson);
 
+        verify(assignmentService, times(1)).markPickedUpForShipment(3L);
         verify(assignmentService, never()).completeAssignmentForShipment(any());
     }
 

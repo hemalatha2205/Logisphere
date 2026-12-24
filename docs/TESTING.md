@@ -2,14 +2,16 @@
 
 All results below were actually executed against the project in `D:\LogiSphere`.
 
-## 1. Automated Backend Unit & Security Tests — `PASS` (`32 / 32`)
+## 1. Automated Backend Unit & Security Tests — `PASS` (`35 / 35`)
 
 | Service | Test Class(es) | Passed |
 |---|---|---:|
 | `auth-service` | `AuthServiceDeliveryTest` | 8 / 8 |
-| `delivery-service` | `ShipmentStatusListenerTest`, `DeliveryAssignmentServiceTest`, `DeliveryPersonServiceTest` | 16 / 16 |
-| `order-service` | `OrderServiceSecurityAndReliabilityTest` (authoritative price override, stock compensation rollback, idempotency, `401`/`403`/internal-token rejection) | 4 / 4 |
+| `product-service` | `ProductDeleteSecurityTest` (`401`/`403`/`404`/`200` on `DELETE /products/{id}`) | 1 / 1 |
 | `inventory-service` | `InventorySecurityTest` (`401`/`403`/forged internal token, token separation, `409` oversell) | 4 / 4 |
+| `order-service` | `OrderServiceSecurityAndReliabilityTest` (authoritative price override, stock compensation rollback, persistent DB idempotency, `401`/`403`/internal-token rejection) | 4 / 4 |
+| `shipment-service` | `OrderCreatedListenerTest` (async fallback shipment creation & idempotent ignore) | 2 / 2 |
+| `delivery-service` | `ShipmentStatusListenerTest` (incl. `SHIPPED → PICKED_UP` & `DELIVERED → COMPLETED`), `DeliveryAssignmentServiceTest`, `DeliveryPersonServiceTest` | 16 / 16 |
 
 *Note: 8 default `@SpringBootTest` `*ApplicationTests.java` classes require full DB/Kafka/env context and were marked `NOT TESTED` outside containers.*
 

@@ -121,6 +121,11 @@ public class DeliveryAssignmentService {
                 .countByDeliveryPersonIdAndStatus(
                         deliveryPersonId,
                         AssignmentStatus.ASSIGNED
+                )
+                + assignmentRepository
+                .countByDeliveryPersonIdAndStatus(
+                        deliveryPersonId,
+                        AssignmentStatus.PICKED_UP
                 );
     }
     public DeliveryAssignment autoAssignShipment(
@@ -214,6 +219,26 @@ public class DeliveryAssignmentService {
         return assignmentRepository.save(
                 assignment
         );
+    }
+
+    @Transactional
+    public DeliveryAssignment markPickedUpForShipment(Long shipmentId) {
+        if (shipmentId == null) {
+            return null;
+        }
+        java.util.Optional<DeliveryAssignment> opt = assignmentRepository.findByShipmentId(shipmentId);
+        if (opt.isEmpty()) {
+            return null;
+        }
+        DeliveryAssignment assignment = opt.get();
+        if (assignment.getStatus() == AssignmentStatus.COMPLETED
+                || assignment.getStatus() == AssignmentStatus.CANCELLED
+                || assignment.getStatus() == AssignmentStatus.PICKED_UP) {
+            return assignment;
+        }
+        assignment.setStatus(AssignmentStatus.PICKED_UP);
+        assignment.setUpdatedAt(LocalDateTime.now());
+        return assignmentRepository.save(assignment);
     }
 
     @Transactional

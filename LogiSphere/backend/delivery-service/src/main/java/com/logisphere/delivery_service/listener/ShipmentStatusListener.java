@@ -43,6 +43,11 @@ public class ShipmentStatusListener {
             if ("DELIVERED".equalsIgnoreCase(event.getStatus())) {
                 assignmentService.completeAssignmentForShipment(event.getShipmentId());
                 log.info("Handled DELIVERED event for shipment ID: {}", event.getShipmentId());
+            } else if ("SHIPPED".equalsIgnoreCase(event.getStatus())
+                    || "IN_TRANSIT".equalsIgnoreCase(event.getStatus())
+                    || "OUT_FOR_DELIVERY".equalsIgnoreCase(event.getStatus())) {
+                assignmentService.markPickedUpForShipment(event.getShipmentId());
+                log.info("Handled {} event for shipment ID: {} (marked PICKED_UP)", event.getStatus(), event.getShipmentId());
             }
         } catch (Exception e) {
             log.error("Error processing ShipmentStatusUpdatedEvent: {}", e.getMessage(), e);

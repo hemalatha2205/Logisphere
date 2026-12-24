@@ -9,7 +9,7 @@ LogiSphere follows the **database-per-service** pattern on **MySQL 8.0**. All 6 
 | `logisphere_auth_db` | `auth-service` | `users`, `supplier_profiles` |
 | `logisphere_product_db` | `product-service` | `products`, `product_images` |
 | `logisphere_inventory_db` | `inventory-service` | `inventory` |
-| `logisphere_order_db` | `order-service` | `orders`, `order_items` |
+| `logisphere_order_db` | `order-service` | `orders`, `order_items`, `order_idempotency_keys` |
 | `logisphere_shipment_db` | `shipment-service` | `shipments` |
 | `logisphere_delivery_db` | `delivery-service` | `delivery_persons`, `delivery_assignments`, `delivery_kyc_audit_logs` |
 

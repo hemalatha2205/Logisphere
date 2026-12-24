@@ -46,5 +46,11 @@ To deploy **all 8 microservices + MySQL + Kafka** faithfully without redesigning
 - [x] `/actuator/health` ready for platform health checks on all 8 services
 - [x] Root `.gitignore` prevents `.env`, `target/`, `node_modules/`, and `dist/` commits
 - [ ] Replace in-memory H2 in `render.yaml` with persistent cloud MySQL
-- [ ] Remove dev fallback secret from `auth-service/src/main/resources/application.properties`
+- [x] Remove dev fallback secret from `auth-service/src/main/resources/application.properties`
 - [ ] Deploy `render.yaml` Blueprint in Render dashboard & update Vercel `VITE_API_BASE_URL`
+
+## 5. Rollback Instructions
+
+- **Local Docker Compose:** `git checkout <previous-commit>` → `docker compose up -d --build` (preserves `logisphere_mysql_data`; never use `-v`).
+- **Vercel Frontend:** Deployments tab → select previous working deployment → **Promote to Production / Redeploy**.
+- **Render Backend:** Events / Deploys tab → select previous healthy deploy → **Rollback to this deploy**.

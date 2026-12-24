@@ -35,8 +35,7 @@ All external calls go through the API Gateway (`http://localhost:8080`). Protect
 | `GET` | `/products/supplier/{supplierId}` | Public (Suppliers restricted to own ID) | List products by supplier |
 | `POST` | `/products` | `ADMIN` / `APPROVED SUPPLIER` | Create product (requires name, desc, category, price > 0, qty >= 0, image) |
 | `PUT` | `/products/{id}` | `ADMIN` / owning `SUPPLIER` | Update product |
-
-*Note: `DELETE /products/{id}` is not currently implemented.*
+| `DELETE` | `/products/{id}` | `ADMIN` / owning `SUPPLIER` | Delete product (`401`/`403`/`404` enforced) |
 
 ## 3. Inventory Service (`/inventory/**` — port `8084`)
 
