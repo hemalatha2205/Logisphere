@@ -34,6 +34,5 @@ Inter-service REST calls use a dedicated header **`X-Internal-Service-Token`**:
 - Zero `.env`, `.pem`, `.key`, `.p12`, `.pfx`, or `.jks` files are tracked in Git.
 - **Known remaining hardening items:**
   1. ~~`LogiSphere/backend/auth-service/src/main/resources/application.properties` dev fallback on `jwt.secret`~~ — **Fixed** (now strictly `jwt.secret=${JWT_SECRET}`, matching all other services).
-  2. `LogiSphere/.gitlab-ci.yml` uses a dummy password inside ephemeral CI MySQL service containers — move to GitLab masked CI variables.
-  3. `LogiSphere/docker-compose.yml` line 36 defaults `${MYSQL_ROOT_PASSWORD:-root}` for local dev convenience — always override via `.env`.
-  4. `JwtTokenUtil` reads `JWT_SECRET` from OS env or `-Djwt.secret` (not Spring `application.properties`).
+  2. `LogiSphere/docker-compose.yml` line 36 defaults `${MYSQL_ROOT_PASSWORD:-root}` for local dev convenience — always override via `.env`.
+  3. `JwtTokenUtil` reads `JWT_SECRET` from OS env or `-Djwt.secret` (not Spring `application.properties`).
