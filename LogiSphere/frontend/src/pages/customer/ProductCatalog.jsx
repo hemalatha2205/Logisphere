@@ -71,11 +71,19 @@ export default function ProductCatalog() {
       }
       setProducts(data || []);
 
-      // Extract unique categories from actual products
+      // Extract unique categories case-insensitively, preferring preset display labels
       if (data && data.length > 0) {
-        const foundCategories = Array.from(new Set(data.map(p => p.category).filter(Boolean)));
-        const combined = ["All", ...Array.from(new Set([...foundCategories, ...PRESET_CATEGORIES.slice(1)]))];
-        setCategories(combined);
+        const map = new Map();
+        for (const preset of PRESET_CATEGORIES.slice(1)) {
+          map.set(preset.toLowerCase(), preset);
+        }
+        for (const cat of data.map(p => (p.category || "").trim()).filter(Boolean)) {
+          const key = cat.toLowerCase();
+          if (!map.has(key)) {
+            map.set(key, cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase());
+          }
+        }
+        setCategories(["All", ...map.values()]);
       }
     } catch (err) {
       console.error(err);

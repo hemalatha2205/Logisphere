@@ -92,7 +92,12 @@ export default function MyOrders() {
                 <div style={{ display: "flex", gap: "24px", alignItems: "center" }}>
                   <div style={{ width: "64px", height: "64px", backgroundColor: "#f9fafb", borderRadius: "12px", border: "1px solid #f3f4f6", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }}>
                     {order.items && order.items[0]?.imageUrl ? (
-                      <img src={order.items[0].imageUrl} alt="Order item" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img
+                        src={order.items[0].imageUrl}
+                        alt="Order item"
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        onError={(e) => { e.currentTarget.style.display = "none"; }}
+                      />
                     ) : (
                       <Package size={32} color="#9ca3af" />
                     )}

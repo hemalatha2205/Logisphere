@@ -1,7 +1,14 @@
 package com.logisphere.order_service.controller;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestTemplate;
 
 import com.logisphere.order_service.dto.OrderRequest;
 import com.logisphere.order_service.entity.Order;
@@ -25,125 +33,164 @@ public class OrderController {
     private final OrderService orderService;
     private final OrderRepository orderRepository;
 
-    public OrderController(
-            OrderService orderService,
-            OrderRepository orderRepository) {
+    @Value("${service.product.url:http://localhost:8083}")
+    private String productUrl;
 
+    public OrderController(OrderService orderService, OrderRepository orderRepository) {
         this.orderService = orderService;
         this.orderRepository = orderRepository;
     }
 
     @PostMapping
-    public ResponseEntity<Order> createOrder(
-            @RequestBody OrderRequest request) {
+    public ResponseEntity<?> createOrder(
+            @RequestBody OrderRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
 
-        return ResponseEntity.ok(
-                orderService.createOrder(request)
-        );
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
+        String role = JwtTokenUtil.extractRole(authHeader);
+        Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
+        if (role == null || jwtUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid or expired token."));
+        }
+
+        if ("CUSTOMER".equals(role)) {
+            if (request.getCustomerId() == null) {
+                request.setCustomerId(jwtUserId);
+            } else if (!jwtUserId.equals(request.getCustomerId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "Customers can only place orders for their own account."));
+            }
+        } else if (!"ADMIN".equals(role)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Only customers or administrators can place orders."));
+        }
+
+        try {
+            return ResponseEntity.ok(orderService.createOrder(request, idempotencyKey));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        }
     }
 
-    /**
-     * GET /orders/{id}
-     *
-     * Authorization rules (enforced server-side from the JWT):
-     *   - CUSTOMER  → only allowed if order.customerId == JWT userId.
-     *                 Returns 403 Forbidden for any other customer's order.
-     *   - ADMIN / SUPPLIER / DELIVERY_PERSON → unrestricted (internal ops).
-     *   - No valid JWT / unauthenticated → 403 (gateway should block, but
-     *     defensive check here too).
-     *   - Order not found → 404 (existing behavior from OrderService).
-     */
     @GetMapping("/{id}")
-    public ResponseEntity<Order> getOrder(
+    public ResponseEntity<?> getOrder(
             @PathVariable Long id,
-            @RequestHeader(value = "Authorization", required = false)
-            String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
+        Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
+        if (role == null || jwtUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid or expired token."));
+        }
 
-        // Only CUSTOMER requests need the ownership check
+        Order order = orderService.getOrder(id);
+
         if ("CUSTOMER".equals(role)) {
-
-            Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
-
-            // If we cannot extract a userId, deny
-            if (jwtUserId == null) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-            }
-
-            Order order = orderService.getOrder(id); // throws 404 if not found
-
             if (!jwtUserId.equals(order.getCustomerId())) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "You can only view your own orders."));
             }
-
             return ResponseEntity.ok(order);
         }
 
-        // All other authenticated roles (ADMIN, SUPPLIER, DELIVERY_PERSON)
-        // — and inter-service calls that carry no JWT — pass through.
-        return ResponseEntity.ok(orderService.getOrder(id));
+        if ("ADMIN".equals(role) || "SUPPLIER".equals(role) || "DELIVERY_PERSON".equals(role)) {
+            return ResponseEntity.ok(order);
+        }
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Insufficient permissions."));
     }
 
     @GetMapping
-    public ResponseEntity<List<Order>> getAllOrders(
+    public ResponseEntity<?> getAllOrders(
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         if (!"ADMIN".equals(role)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Admin access required."));
         }
-        return ResponseEntity.ok(
-                orderRepository.findAll()
-        );
+        return ResponseEntity.ok(orderRepository.findAll());
     }
 
     @GetMapping("/customer/{customerId}")
-    public ResponseEntity<List<Order>> getCustomerOrders(
-            @PathVariable Long customerId) {
+    public ResponseEntity<?> getCustomerOrders(
+            @PathVariable Long customerId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
-        return ResponseEntity.ok(
-                orderRepository.findByCustomerId(customerId)
-        );
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
+        String role = JwtTokenUtil.extractRole(authHeader);
+        Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
+        if (role == null || jwtUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid or expired token."));
+        }
+
+        if (!"ADMIN".equals(role) && !("CUSTOMER".equals(role) && jwtUserId.equals(customerId))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "You can only view your own order history."));
+        }
+
+        return ResponseEntity.ok(orderRepository.findByCustomerId(customerId));
     }
 
-    @org.springframework.beans.factory.annotation.Value("${service.product.url:http://localhost:8083}")
-    private String productUrl;
-
     @GetMapping("/supplier/{supplierId}")
-    public ResponseEntity<List<Order>> getSupplierOrders(
+    public ResponseEntity<?> getSupplierOrders(
             @PathVariable Long supplierId,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         if ("SUPPLIER".equals(role)) {
             Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
             if (jwtUserId == null || !jwtUserId.equals(supplierId)) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Access denied."));
             }
         } else if (!"ADMIN".equals(role)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Access denied."));
         }
 
         try {
-            org.springframework.web.client.RestTemplate restTemplate = new org.springframework.web.client.RestTemplate();
-            ResponseEntity<List> response = restTemplate.getForEntity(productUrl + "/products/supplier/" + supplierId, List.class);
+            RestTemplate restTemplate = new RestTemplate();
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("Authorization", authHeader);
+            HttpEntity<Void> entity = new HttpEntity<>(headers);
+            @SuppressWarnings("rawtypes")
+            ResponseEntity<List> response = restTemplate.exchange(
+                    productUrl + "/products/supplier/" + supplierId,
+                    HttpMethod.GET,
+                    entity,
+                    List.class
+            );
 
-            java.util.List<Long> productIds = new java.util.ArrayList<>();
+            List<Long> productIds = new ArrayList<>();
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 for (Object obj : response.getBody()) {
-                    java.util.Map product = (java.util.Map) obj;
+                    @SuppressWarnings("rawtypes")
+                    Map product = (Map) obj;
                     productIds.add(((Number) product.get("id")).longValue());
                 }
             }
 
             if (productIds.isEmpty()) {
-                return ResponseEntity.ok(java.util.Collections.emptyList());
+                return ResponseEntity.ok(Collections.emptyList());
             }
 
             return ResponseEntity.ok(orderRepository.findDistinctByItemsProductIdIn(productIds));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Failed to load supplier orders."));
         }
     }
 }

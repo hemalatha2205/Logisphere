@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
 import com.logisphere.order_service.dto.InventoryResponse;
+import com.logisphere.order_service.security.JwtTokenUtil;
 
 @Service
 public class InventoryClient {
@@ -26,18 +27,28 @@ public class InventoryClient {
         }
     }
 
-    public InventoryResponse removeStock(
-            Long productId,
-            Integer quantity) {
-
+    public InventoryResponse removeStock(Long productId, Integer quantity) {
         return inventoryRestClient
                 .post()
-                .uri(uriBuilder ->
-                        uriBuilder
-                                .path("/inventory/{productId}/remove")
-                                .queryParam("quantity", quantity)
-                                .build(productId)
-                )
+                .uri(uriBuilder -> uriBuilder
+                        .path("/inventory/{productId}/remove")
+                        .queryParam("quantity", quantity)
+                        .build(productId))
+                .header(JwtTokenUtil.INTERNAL_SERVICE_HEADER,
+                        JwtTokenUtil.generateInternalServiceToken("order-service"))
+                .retrieve()
+                .body(InventoryResponse.class);
+    }
+
+    public InventoryResponse addStock(Long productId, Integer quantity) {
+        return inventoryRestClient
+                .post()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/inventory/{productId}/add")
+                        .queryParam("quantity", quantity)
+                        .build(productId))
+                .header(JwtTokenUtil.INTERNAL_SERVICE_HEADER,
+                        JwtTokenUtil.generateInternalServiceToken("order-service"))
                 .retrieve()
                 .body(InventoryResponse.class);
     }

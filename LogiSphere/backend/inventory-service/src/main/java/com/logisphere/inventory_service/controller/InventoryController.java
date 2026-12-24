@@ -2,6 +2,7 @@ package com.logisphere.inventory_service.controller;
 
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,61 +31,81 @@ public class InventoryController {
     public InventoryController(
             InventoryRepository inventoryRepository,
             InventoryService inventoryService) {
-
         this.inventoryRepository = inventoryRepository;
         this.inventoryService = inventoryService;
     }
 
-    @org.springframework.beans.factory.annotation.Value("${service.product.url:http://localhost:8083}")
+    @Value("${service.product.url:http://localhost:8083}")
     private String productUrl;
 
-    private boolean isAuthorizedForProduct(Long productId, String authHeader, boolean allowInternal) {
+    private ResponseEntity<?> checkAuthForProduct(
+            Long productId,
+            String authHeader,
+            String internalToken,
+            boolean allowInternalService) {
+
+        if (allowInternalService && JwtTokenUtil.isValidInternalServiceToken(internalToken)) {
+            return null;
+        }
+
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return allowInternal;
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Authentication required."));
         }
 
         String role = JwtTokenUtil.extractRole(authHeader);
-        if ("ADMIN".equals(role)) {
-            return true;
+        if (role == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Invalid or expired token."));
         }
+
+        if ("ADMIN".equals(role)) {
+            return null;
+        }
+
         if (!"SUPPLIER".equals(role)) {
-            return false;
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Insufficient permissions."));
         }
 
         Long supplierId = JwtTokenUtil.extractUserId(authHeader);
         if (supplierId == null) {
-            return false;
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Insufficient permissions."));
         }
 
         try {
+            @SuppressWarnings("rawtypes")
             ResponseEntity<Map> response = restTemplate.getForEntity(productUrl + "/products/" + productId, Map.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 Number prodSupplierId = (Number) response.getBody().get("supplierId");
-                return prodSupplierId != null && prodSupplierId.longValue() == supplierId;
+                if (prodSupplierId != null && prodSupplierId.longValue() == supplierId) {
+                    return null;
+                }
             }
         } catch (Exception e) {
-            return false;
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Unable to verify product ownership."));
         }
-        return false;
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "You can only manage inventory for your own products."));
     }
 
     @PostMapping
-    public ResponseEntity<Inventory> createInventory(
+    public ResponseEntity<?> createInventory(
             @RequestBody Inventory inventory,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
 
-        if (!isAuthorizedForProduct(inventory.getProductId(), authHeader, false)) { // false = DO NOT allow internal
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
+        ResponseEntity<?> authError = checkAuthForProduct(inventory.getProductId(), authHeader, internalToken, false);
+        if (authError != null) return authError;
 
         Inventory savedInventory = inventoryRepository.save(inventory);
         return ResponseEntity.ok(savedInventory);
     }
 
     @GetMapping("/{productId}")
-    public ResponseEntity<Inventory> getInventory(
-            @PathVariable Long productId) {
-        // GET inventory is public
+    public ResponseEntity<Inventory> getInventory(@PathVariable Long productId) {
         return inventoryRepository
                 .findByProductId(productId)
                 .map(ResponseEntity::ok)
@@ -92,42 +113,53 @@ public class InventoryController {
     }
 
     @GetMapping
-    public ResponseEntity<java.util.List<Inventory>> getAllInventory(
+    public ResponseEntity<?> getAllInventory(
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         if (!"ADMIN".equals(role)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Admin access required."));
         }
         return ResponseEntity.ok(inventoryRepository.findAll());
     }
 
     @PostMapping("/{productId}/add")
-    public ResponseEntity<Inventory> addStock(
+    public ResponseEntity<?> addStock(
             @PathVariable Long productId,
             @RequestParam int quantity,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
 
-        if (!isAuthorizedForProduct(productId, authHeader, false)) { // false = DO NOT allow internal bypass
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        ResponseEntity<?> authError = checkAuthForProduct(productId, authHeader, internalToken, true);
+        if (authError != null) return authError;
+
+        try {
+            return ResponseEntity.ok(inventoryService.addStock(productId, quantity));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
-
-        return ResponseEntity.ok(
-                inventoryService.addStock(productId, quantity)
-        );
     }
 
     @PostMapping("/{productId}/remove")
-    public ResponseEntity<Inventory> removeStock(
+    public ResponseEntity<?> removeStock(
             @PathVariable Long productId,
             @RequestParam int quantity,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
 
-        if (!isAuthorizedForProduct(productId, authHeader, true)) { // true = allow internal bypass from order-service
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        ResponseEntity<?> authError = checkAuthForProduct(productId, authHeader, internalToken, true);
+        if (authError != null) return authError;
+
+        try {
+            return ResponseEntity.ok(inventoryService.removeStock(productId, quantity));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         }
-
-        return ResponseEntity.ok(
-                inventoryService.removeStock(productId, quantity)
-        );
     }
 }

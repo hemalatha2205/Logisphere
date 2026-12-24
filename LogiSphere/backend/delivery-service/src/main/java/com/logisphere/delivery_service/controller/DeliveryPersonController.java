@@ -11,7 +11,6 @@ import com.logisphere.delivery_service.dto.DeliveryResubmissionRequest;
 import com.logisphere.delivery_service.dto.KycDecisionRequest;
 import com.logisphere.delivery_service.entity.AssignmentStatus;
 import com.logisphere.delivery_service.entity.DeliveryAssignment;
-import com.logisphere.delivery_service.entity.DeliveryKycAuditLog;
 import com.logisphere.delivery_service.entity.DeliveryPerson;
 import com.logisphere.delivery_service.entity.VerificationStatus;
 import com.logisphere.delivery_service.repository.DeliveryAssignmentRepository;
@@ -31,14 +30,27 @@ public class DeliveryPersonController {
             DeliveryPersonService deliveryPersonService,
             DeliveryPersonRepository deliveryPersonRepository,
             DeliveryAssignmentRepository assignmentRepository) {
-
         this.deliveryPersonService = deliveryPersonService;
         this.deliveryPersonRepository = deliveryPersonRepository;
         this.assignmentRepository = assignmentRepository;
     }
 
     @PostMapping
-    public ResponseEntity<?> register(@RequestBody DeliveryPerson deliveryPerson) {
+    public ResponseEntity<?> register(
+            @RequestBody DeliveryPerson deliveryPerson,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
+
+        boolean isInternal = JwtTokenUtil.isValidInternalServiceToken(internalToken);
+        if (!isInternal) {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+            }
+            if (!"ADMIN".equals(JwtTokenUtil.extractRole(authHeader))) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Admin or internal service access required."));
+            }
+        }
+
         try {
             return ResponseEntity.ok(deliveryPersonService.register(deliveryPerson));
         } catch (IllegalArgumentException e) {
@@ -47,7 +59,21 @@ public class DeliveryPersonController {
     }
 
     @PostMapping("/provision")
-    public ResponseEntity<?> provision(@RequestBody DeliveryPerson deliveryPerson) {
+    public ResponseEntity<?> provision(
+            @RequestBody DeliveryPerson deliveryPerson,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
+
+        boolean isInternal = JwtTokenUtil.isValidInternalServiceToken(internalToken);
+        if (!isInternal) {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+            }
+            if (!"ADMIN".equals(JwtTokenUtil.extractRole(authHeader))) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Internal service or admin access required."));
+            }
+        }
+
         try {
             return ResponseEntity.ok(deliveryPersonService.provision(deliveryPerson));
         } catch (IllegalArgumentException e) {
@@ -56,11 +82,14 @@ public class DeliveryPersonController {
     }
 
     @GetMapping
-    public ResponseEntity<List<DeliveryPerson>> getAll(
+    public ResponseEntity<?> getAll(
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         if (!"ADMIN".equals(role)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Admin access required."));
         }
         return ResponseEntity.ok(deliveryPersonRepository.findAll());
     }
@@ -70,11 +99,13 @@ public class DeliveryPersonController {
             @PathVariable Long id,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         DeliveryPerson person = deliveryPersonService.getById(id);
         String role = JwtTokenUtil.extractRole(authHeader);
         Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
 
-        // Security check: only ADMIN or profile owner can read sensitive KYC details
         if (!"ADMIN".equals(role) && (jwtUserId == null || !jwtUserId.equals(person.getUserId()))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Access denied to delivery person KYC details."));
         }
@@ -87,6 +118,9 @@ public class DeliveryPersonController {
             @PathVariable Long userId,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
 
@@ -99,7 +133,6 @@ public class DeliveryPersonController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    // ADMIN KYC DECISION & STATUS UPDATE
     @PutMapping("/{id}/verify")
     public ResponseEntity<?> updateVerification(
             @PathVariable Long id,
@@ -107,6 +140,9 @@ public class DeliveryPersonController {
             @RequestBody(required = false) KycDecisionRequest body,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         if (!"ADMIN".equals(role)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Only administrators can perform KYC verification."));
@@ -134,6 +170,9 @@ public class DeliveryPersonController {
             @RequestBody KycDecisionRequest decision,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         if (!"ADMIN".equals(role)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Only administrators can perform KYC verification."));
@@ -150,7 +189,6 @@ public class DeliveryPersonController {
         }
     }
 
-    // APPLICANT KYC RESUBMISSION
     @PutMapping("/{id}/resubmit")
     public ResponseEntity<?> resubmitKyc(
             @PathVariable Long id,
@@ -161,8 +199,13 @@ public class DeliveryPersonController {
         String jwtEmail = JwtTokenUtil.extractEmail(authHeader);
         String role = JwtTokenUtil.extractRole(authHeader);
 
-        if (jwtUserId == null) {
+        if (jwtUserId == null || role == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
+
+        DeliveryPerson person = deliveryPersonService.getById(id);
+        if (!"ADMIN".equals(role) && !jwtUserId.equals(person.getUserId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "You can only resubmit your own KYC application."));
         }
 
         try {
@@ -173,12 +216,14 @@ public class DeliveryPersonController {
         }
     }
 
-    // AUDIT LOGS FOR APPLICANT AND ADMIN
     @GetMapping("/{id}/audit-logs")
     public ResponseEntity<?> getAuditLogs(
             @PathVariable Long id,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+        }
         String role = JwtTokenUtil.extractRole(authHeader);
         Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
         DeliveryPerson person = deliveryPersonService.getById(id);
@@ -191,10 +236,24 @@ public class DeliveryPersonController {
     }
 
     @GetMapping("/{id}/assignments")
-    public ResponseEntity<List<DeliveryAssignment>> getAssignments(@PathVariable Long id) {
+    public ResponseEntity<?> getAssignments(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
+
         DeliveryPerson person = deliveryPersonService.getById(id);
+        if (!JwtTokenUtil.isValidInternalServiceToken(internalToken)) {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+            }
+            String role = JwtTokenUtil.extractRole(authHeader);
+            Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
+            if (!"ADMIN".equals(role) && (jwtUserId == null || !jwtUserId.equals(person.getUserId()))) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Access denied to assignments."));
+            }
+        }
+
         if (person.getVerificationStatus() != VerificationStatus.APPROVED) {
-            // Unverified or suspended drivers cannot access active assignment workload
             return ResponseEntity.ok(
                     assignmentRepository.findByDeliveryPersonId(id).stream()
                             .filter(a -> a.getStatus() == AssignmentStatus.COMPLETED)
@@ -205,7 +264,22 @@ public class DeliveryPersonController {
     }
 
     @GetMapping("/user/{userId}/assignments")
-    public ResponseEntity<List<DeliveryAssignment>> getAssignmentsByUserId(@PathVariable Long userId) {
+    public ResponseEntity<?> getAssignmentsByUserId(
+            @PathVariable Long userId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = JwtTokenUtil.INTERNAL_SERVICE_HEADER, required = false) String internalToken) {
+
+        if (!JwtTokenUtil.isValidInternalServiceToken(internalToken)) {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required."));
+            }
+            String role = JwtTokenUtil.extractRole(authHeader);
+            Long jwtUserId = JwtTokenUtil.extractUserId(authHeader);
+            if (!"ADMIN".equals(role) && (jwtUserId == null || !jwtUserId.equals(userId))) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Access denied to assignments."));
+            }
+        }
+
         return deliveryPersonRepository.findByUserId(userId)
                 .map(person -> {
                     List<DeliveryAssignment> all = assignmentRepository.findByDeliveryPersonId(person.getId());

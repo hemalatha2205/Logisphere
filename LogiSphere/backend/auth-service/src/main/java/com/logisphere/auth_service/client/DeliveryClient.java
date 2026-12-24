@@ -32,6 +32,8 @@ public class DeliveryClient {
 
             deliveryRestClient.post()
                     .uri("/delivery-persons/provision")
+                    .header(com.logisphere.auth_service.security.JwtService.INTERNAL_SERVICE_HEADER,
+                            com.logisphere.auth_service.security.JwtService.generateInternalServiceToken("auth-service"))
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .retrieve()
@@ -70,6 +72,8 @@ public class DeliveryClient {
 
             deliveryRestClient.post()
                     .uri("/delivery-persons/provision")
+                    .header(com.logisphere.auth_service.security.JwtService.INTERNAL_SERVICE_HEADER,
+                            com.logisphere.auth_service.security.JwtService.generateInternalServiceToken("auth-service"))
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .retrieve()

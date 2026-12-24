@@ -64,7 +64,10 @@ export default function Checkout() {
         }))
       };
 
-      const response = await createOrder(orderData);
+      const idempotencyKey = (typeof crypto !== "undefined" && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `ord-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const response = await createOrder(orderData, idempotencyKey);
       clearCart();
       navigate("/customer/order-success", { state: { orderId: response.id, totalAmount: response.totalAmount, date: new Date().toISOString() } });
 

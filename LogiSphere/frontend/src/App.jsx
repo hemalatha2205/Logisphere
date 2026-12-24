@@ -72,33 +72,6 @@ function Landing() {
   );
 }
 
-function DashboardPlaceholder({ title }) {
-  const { user, logout } = useAuth();
-
-  return (
-    <div style={{ padding: "40px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "30px" }}>
-        <div>
-          <h1>LogiSphere - {title}</h1>
-          <p style={{ color: "#667085", marginTop: "4px" }}>
-            Welcome, {user?.name || user?.email} ({user?.role})
-          </p>
-        </div>
-        <button
-          onClick={() => {
-            logout();
-            window.location.href = "/login";
-          }}
-          style={{ padding: "10px 20px", background: "#d92d20", color: "white", border: "none", borderRadius: "8px", cursor: "pointer", fontWeight: 600 }}
-        >
-          Logout
-        </button>
-      </div>
-      <p>Dashboard will be built in future phases.</p>
-    </div>
-  );
-}
-
 function AppRoutes() {
   return (
     <Routes>

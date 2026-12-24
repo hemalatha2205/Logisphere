@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { adminApi } from "../../api/adminApi";
 import { LineChart, BarChart2, PieChart } from "lucide-react";
 
@@ -18,7 +18,8 @@ export default function Analytics() {
 
       // Order Status Dist
       const orderStatus = {
-        CREATED: orders.filter(o => !o.status || o.status === 'CREATED').length,
+        PLACED: orders.filter(o => !o.status || o.status === 'PLACED' || o.status === 'CREATED').length,
+        PACKED: orders.filter(o => o.status === 'PACKED').length,
         SHIPPED: orders.filter(o => o.status === 'SHIPPED').length,
         DELIVERED: orders.filter(o => o.status === 'DELIVERED').length
       };
@@ -55,7 +56,6 @@ export default function Analytics() {
 
   const orderTotal = stats.totalOrders || 1;
   const invTotal = stats.totalInventory || 1;
-  const shipTotal = stats.totalShipments || 1;
 
   return (
     <div className="space-y-6">
@@ -74,11 +74,20 @@ export default function Analytics() {
           <div className="space-y-4">
             <div>
               <div className="flex justify-between text-sm mb-1">
-                <span className="text-gray-600">Created / Pending</span>
-                <span className="font-bold">{stats.orderStatus.CREATED}</span>
+                <span className="text-gray-600">Placed / Pending</span>
+                <span className="font-bold">{stats.orderStatus.PLACED}</span>
               </div>
               <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                <div className="h-full bg-yellow-400 rounded-full" style={{ width: `${(stats.orderStatus.CREATED / orderTotal) * 100}%` }}></div>
+                <div className="h-full bg-yellow-400 rounded-full" style={{ width: `${(stats.orderStatus.PLACED / orderTotal) * 100}%` }}></div>
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-sm mb-1">
+                <span className="text-gray-600">Packed</span>
+                <span className="font-bold">{stats.orderStatus.PACKED}</span>
+              </div>
+              <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-400 rounded-full" style={{ width: `${(stats.orderStatus.PACKED / orderTotal) * 100}%` }}></div>
               </div>
             </div>
             <div>

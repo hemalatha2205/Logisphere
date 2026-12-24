@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { adminApi } from "../../api/adminApi";
 import { Package, Search } from "lucide-react";
 
@@ -49,7 +49,7 @@ export default function Products() {
                 <th className="px-6 py-4">Category</th>
                 <th className="px-6 py-4">Price</th>
                 <th className="px-6 py-4">Supplier Name</th>
-                <th className="px-6 py-4">Status</th>
+                <th className="px-6 py-4">State</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -75,10 +75,8 @@ export default function Products() {
                     <td className="px-6 py-4 font-medium text-gray-900">${product.price?.toFixed(2)}</td>
                     <td className="px-6 py-4 text-gray-600">{product.supplierName}</td>
                     <td className="px-6 py-4">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        product.state === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        {product.state}
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
+                        {product.state || "—"}
                       </span>
                     </td>
                   </tr>

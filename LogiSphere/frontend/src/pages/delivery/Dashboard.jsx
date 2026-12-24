@@ -596,6 +596,7 @@ export default function DeliveryDashboard() {
                 src={person.profilePhotoUrl}
                 alt="Profile"
                 style={{ width: "56px", height: "56px", borderRadius: "50%", objectFit: "cover", border: "2px solid #e2e8f0" }}
+                onError={(e) => { e.currentTarget.style.display = "none"; }}
               />
             ) : (
               <div style={{ width: "56px", height: "56px", borderRadius: "50%", background: "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748b" }}>

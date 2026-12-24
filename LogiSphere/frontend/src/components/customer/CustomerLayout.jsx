@@ -35,17 +35,17 @@ export default function CustomerLayout() {
         zIndex: 50
       }}>
         <div style={{
-          maxWidth: "1280px", margin: "0 auto", padding: "0 24px",
-          height: "70px", display: "flex", alignItems: "center", justifyContent: "space-between"
+          maxWidth: "1280px", margin: "0 auto", padding: "0 16px",
+          height: "70px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px"
         }}>
-          <Link to="/customer" style={{ display: "flex", alignItems: "center", gap: "10px", textDecoration: "none", color: "#111827", fontWeight: 800, fontSize: "22px" }}>
-            <div style={{ backgroundColor: "#3867ff", padding: "8px", borderRadius: "8px", color: "white" }}>
-              <Package size={24} />
+          <Link to="/customer" style={{ display: "flex", alignItems: "center", gap: "8px", textDecoration: "none", color: "#111827", fontWeight: 800, fontSize: "20px", whiteSpace: "nowrap", flexShrink: 0 }}>
+            <div style={{ backgroundColor: "#3867ff", padding: "7px", borderRadius: "8px", color: "white", display: "flex" }}>
+              <Package size={20} />
             </div>
             LogiSphere
           </Link>
 
-          <nav style={{ display: "flex", gap: "24px", alignItems: "center" }}>
+          <nav style={{ display: "flex", gap: "16px", alignItems: "center", minWidth: 0 }}>
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path && !item.path.includes("?");
@@ -56,20 +56,21 @@ export default function CustomerLayout() {
                   style={{
                     display: "flex", alignItems: "center", gap: "6px",
                     textDecoration: "none",
+                    whiteSpace: "nowrap",
                     color: isActive ? "#3867ff" : "#4b5563",
                     fontWeight: isActive ? 600 : 500,
-                    fontSize: "15px",
+                    fontSize: "14px",
                     transition: "color 0.2s"
                   }}
                 >
-                  <Icon size={18} />
+                  <Icon size={17} />
                   <span className="hide-on-mobile">{item.name}</span>
                 </Link>
               );
             })}
           </nav>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px", flexShrink: 0 }}>
             <Link to="/customer/cart" style={{ position: "relative", color: "#4b5563", textDecoration: "none" }}>
               <ShoppingCart size={24} />
               {cartCount > 0 && (

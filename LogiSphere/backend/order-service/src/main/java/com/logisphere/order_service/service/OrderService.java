@@ -1,10 +1,18 @@
 package com.logisphere.order_service.service;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.logisphere.order_service.client.InventoryClient;
 import com.logisphere.order_service.client.ProductClient;
 import com.logisphere.order_service.client.ShipmentClient;
@@ -19,19 +27,28 @@ import com.logisphere.order_service.repository.OrderRepository;
 @Service
 public class OrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+    private static final long IDEMPOTENCY_TTL_MS = 10 * 60 * 1000L;
+    private static final int MAX_IDEMPOTENCY_ENTRIES = 1000;
+
+    private record IdempotencyEntry(Long orderId, long createdAtMs) {}
+    private record DeductedStock(Long productId, int quantity) {}
+    private record ValidatedLine(Long productId, int quantity, BigDecimal authoritativePrice, String productName, String imageUrl) {}
+
     private final OrderRepository orderRepository;
     private final InventoryClient inventoryClient;
     private final ShipmentClient shipmentClient;
     private final ProductClient productClient;
-    private final org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate;
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ConcurrentHashMap<String, IdempotencyEntry> idempotencyCache = new ConcurrentHashMap<>();
 
     public OrderService(
             OrderRepository orderRepository,
             InventoryClient inventoryClient,
             ShipmentClient shipmentClient,
             ProductClient productClient,
-            org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate) {
-
+            KafkaTemplate<String, String> kafkaTemplate) {
         this.orderRepository = orderRepository;
         this.inventoryClient = inventoryClient;
         this.shipmentClient = shipmentClient;
@@ -40,145 +57,117 @@ public class OrderService {
     }
 
     public Order createOrder(OrderRequest request) {
+        return createOrder(request, null);
+    }
 
-        if (request.getItems() == null ||
-                request.getItems().isEmpty()) {
+    public Order createOrder(OrderRequest request, String idempotencyKey) {
+        String cleanKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey.trim()
+                : null;
 
-            throw new RuntimeException(
-                    "Order must contain at least one product"
-            );
+        if (cleanKey != null) {
+            pruneExpiredKeys();
+            IdempotencyEntry existing = idempotencyCache.get(cleanKey);
+            if (existing != null && (System.currentTimeMillis() - existing.createdAtMs()) < IDEMPOTENCY_TTL_MS) {
+                return orderRepository.findById(existing.orderId())
+                        .orElseThrow(() -> new RuntimeException("Order not found for idempotency key"));
+            }
         }
 
-        for (OrderItemRequest itemRequest : request.getItems()) {
+        if (request.getItems() == null || request.getItems().isEmpty()) {
+            throw new IllegalArgumentException("Order must contain at least one product");
+        }
 
+        // Validate items, fetch authoritative price from product-service, and pre-check stock.
+        List<ValidatedLine> validatedLines = new ArrayList<>();
+        for (OrderItemRequest itemRequest : request.getItems()) {
             if (itemRequest.getProductId() == null) {
-                throw new RuntimeException("Product ID is required");
+                throw new IllegalArgumentException("Product ID is required");
+            }
+            if (itemRequest.getQuantity() == null || itemRequest.getQuantity() <= 0) {
+                throw new IllegalArgumentException("Product quantity must be greater than 0");
             }
 
-            if (itemRequest.getQuantity() == null ||
-                    itemRequest.getQuantity() <= 0) {
-
-                throw new RuntimeException(
-                        "Product quantity must be greater than 0"
-                );
+            Map<String, Object> prod = productClient.getProduct(itemRequest.getProductId());
+            if (prod == null || prod.get("price") == null) {
+                throw new IllegalArgumentException("Product not found or missing price for ID: " + itemRequest.getProductId());
             }
 
-            if (itemRequest.getPrice() == null ||
-                    itemRequest.getPrice().compareTo(BigDecimal.ZERO) < 0) {
-
-                throw new RuntimeException(
-                        "Product price cannot be negative"
-                );
+            BigDecimal authoritativePrice = new BigDecimal(prod.get("price").toString());
+            if (authoritativePrice.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Invalid product price for ID: " + itemRequest.getProductId());
             }
-        }
 
-        /*
-         * Check ALL inventory before removing anything.
-         */
-        for (OrderItemRequest itemRequest : request.getItems()) {
+            String prodName = prod.get("name") != null
+                    ? prod.get("name").toString()
+                    : (itemRequest.getProductName() != null && !itemRequest.getProductName().isBlank()
+                            ? itemRequest.getProductName()
+                            : "Product #" + itemRequest.getProductId());
+            String imgUrl = prod.get("imageUrl") != null
+                    ? prod.get("imageUrl").toString()
+                    : itemRequest.getImageUrl();
 
-            InventoryResponse inventory =
-                    inventoryClient.getInventory(
-                            itemRequest.getProductId()
-                    );
-
+            InventoryResponse inventory = inventoryClient.getInventory(itemRequest.getProductId());
             if (inventory == null) {
-                throw new RuntimeException(
-                        "Inventory not found for product ID: "
-                                + itemRequest.getProductId()
+                throw new IllegalStateException("Inventory not found for product ID: " + itemRequest.getProductId());
+            }
+            if (inventory.getQuantity() < itemRequest.getQuantity()) {
+                throw new IllegalStateException(
+                        "Insufficient stock for product ID: " + itemRequest.getProductId()
+                                + ". Available: " + inventory.getQuantity()
+                                + ", Requested: " + itemRequest.getQuantity()
                 );
             }
 
-            if (inventory.getQuantity() <
-                    itemRequest.getQuantity()) {
-
-                throw new RuntimeException(
-                        "Insufficient stock for product ID: "
-                                + itemRequest.getProductId()
-                                + ". Available: "
-                                + inventory.getQuantity()
-                                + ", Requested: "
-                                + itemRequest.getQuantity()
-                );
-            }
-        }
-
-        /*
-         * Deduct inventory.
-         */
-        for (OrderItemRequest itemRequest : request.getItems()) {
-
-            inventoryClient.removeStock(
+            validatedLines.add(new ValidatedLine(
                     itemRequest.getProductId(),
-                    itemRequest.getQuantity()
-            );
+                    itemRequest.getQuantity(),
+                    authoritativePrice,
+                    prodName,
+                    imgUrl
+            ));
         }
 
-        /*
-         * Create order.
-         */
-        Order order = new Order();
-
-        order.setCustomerId(request.getCustomerId());
-        order.setCustomerName(request.getCustomerName());
-        order.setDeliveryAddress(request.getDeliveryAddress() != null ? request.getDeliveryAddress() : "Default Delivery Address");
-        order.setStatus(OrderStatus.PLACED);
-
-        BigDecimal total = BigDecimal.ZERO;
-
-        for (OrderItemRequest itemRequest : request.getItems()) {
-
-            OrderItem item = new OrderItem();
-
-            item.setProductId(itemRequest.getProductId());
-            item.setQuantity(itemRequest.getQuantity());
-            item.setPrice(itemRequest.getPrice());
-
-            String prodName = itemRequest.getProductName();
-            String imgUrl = itemRequest.getImageUrl();
-
-            if (prodName == null || prodName.isBlank()) {
-                try {
-                    Map<String, Object> prod = productClient.getProduct(itemRequest.getProductId());
-                    if (prod != null) {
-                        if (prod.get("name") != null) {
-                            prodName = prod.get("name").toString();
-                        }
-                        if (prod.get("imageUrl") != null) {
-                            imgUrl = prod.get("imageUrl").toString();
-                        }
-                    }
-                } catch (Exception ignored) {
-                }
+        // Deduct inventory atomically and track deductions for compensation if anything fails.
+        List<DeductedStock> deducted = new ArrayList<>();
+        Order savedOrder;
+        try {
+            for (ValidatedLine line : validatedLines) {
+                inventoryClient.removeStock(line.productId(), line.quantity());
+                deducted.add(new DeductedStock(line.productId(), line.quantity()));
             }
 
-            item.setProductName(prodName != null && !prodName.isBlank() ? prodName : ("Product #" + itemRequest.getProductId()));
-            item.setImageUrl(imgUrl);
-            item.setOrder(order);
+            Order order = new Order();
+            order.setCustomerId(request.getCustomerId());
+            order.setCustomerName(request.getCustomerName());
+            order.setDeliveryAddress(request.getDeliveryAddress() != null ? request.getDeliveryAddress() : "Default Delivery Address");
+            order.setStatus(OrderStatus.PLACED);
 
-            order.getItems().add(item);
+            BigDecimal total = BigDecimal.ZERO;
+            for (ValidatedLine line : validatedLines) {
+                OrderItem item = new OrderItem();
+                item.setProductId(line.productId());
+                item.setQuantity(line.quantity());
+                item.setPrice(line.authoritativePrice());
+                item.setProductName(line.productName());
+                item.setImageUrl(line.imageUrl());
+                item.setOrder(order);
+                order.getItems().add(item);
 
-            BigDecimal itemTotal =
-                    itemRequest.getPrice()
-                            .multiply(
-                                    BigDecimal.valueOf(
-                                            itemRequest.getQuantity()
-                                    )
-                                );
+                total = total.add(line.authoritativePrice().multiply(BigDecimal.valueOf(line.quantity())));
+            }
+            order.setTotalAmount(total);
 
-            total = total.add(itemTotal);
+            savedOrder = orderRepository.save(order);
+        } catch (Exception ex) {
+            compensateInventory(deducted);
+            throw ex;
         }
 
-        order.setTotalAmount(total);
+        if (cleanKey != null) {
+            idempotencyCache.put(cleanKey, new IdempotencyEntry(savedOrder.getId(), System.currentTimeMillis()));
+        }
 
-        /*
-         * Save order.
-         */
-        Order savedOrder = orderRepository.save(order);
-
-        /*
-         * Automatically create shipment.
-         */
         try {
             shipmentClient.createShipment(
                     savedOrder.getId(),
@@ -187,41 +176,54 @@ public class OrderService {
                     savedOrder.getDeliveryAddress()
             );
         } catch (Exception e) {
-            System.err.println("Could not synchronously create shipment: " + e.getMessage());
+            log.error("Could not synchronously create shipment for order {}: {}", savedOrder.getId(), e.getMessage());
         }
 
-        /*
-         * Publish OrderCreatedEvent to Kafka.
-         */
         try {
-            String eventJson = String.format(
-                    "{\"orderId\":%d,\"customerId\":%d,\"customerName\":\"%s\",\"deliveryAddress\":\"%s\",\"status\":\"%s\"}",
-                    savedOrder.getId(),
-                    savedOrder.getCustomerId(),
-                    savedOrder.getCustomerName(),
-                    savedOrder.getDeliveryAddress(),
-                    savedOrder.getStatus().name()
-            );
+            Map<String, Object> eventPayload = new HashMap<>();
+            eventPayload.put("orderId", savedOrder.getId());
+            eventPayload.put("customerId", savedOrder.getCustomerId());
+            eventPayload.put("customerName", savedOrder.getCustomerName() != null ? savedOrder.getCustomerName() : "");
+            eventPayload.put("deliveryAddress", savedOrder.getDeliveryAddress() != null ? savedOrder.getDeliveryAddress() : "");
+            eventPayload.put("status", savedOrder.getStatus().name());
+            String eventJson = objectMapper.writeValueAsString(eventPayload);
             kafkaTemplate.send("order.created", String.valueOf(savedOrder.getId()), eventJson);
         } catch (Exception e) {
-            System.err.println("Failed to publish OrderCreatedEvent to Kafka: " + e.getMessage());
+            log.error("Failed to publish OrderCreatedEvent to Kafka for order {}: {}", savedOrder.getId(), e.getMessage());
         }
 
         return savedOrder;
     }
 
-    public Order getOrder(Long id) {
-
-        return orderRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Order not found with id: " + id));
+    private void compensateInventory(List<DeductedStock> deducted) {
+        for (DeductedStock stock : deducted) {
+            try {
+                inventoryClient.addStock(stock.productId(), stock.quantity());
+                log.warn("Compensated inventory for product {} (+{}) after order failure", stock.productId(), stock.quantity());
+            } catch (Exception ce) {
+                log.error("CRITICAL: Failed to compensate inventory for product {} (+{}): {}",
+                        stock.productId(), stock.quantity(), ce.getMessage());
+            }
+        }
     }
 
-    public java.util.List<Order> getOrdersByCustomer(Long customerId) {
+    private void pruneExpiredKeys() {
+        long now = System.currentTimeMillis();
+        if (idempotencyCache.size() > MAX_IDEMPOTENCY_ENTRIES) {
+            idempotencyCache.entrySet().removeIf(e -> (now - e.getValue().createdAtMs()) >= IDEMPOTENCY_TTL_MS);
+        }
+    }
+
+    public Order getOrder(Long id) {
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Order not found with id: " + id));
+    }
+
+    public List<Order> getOrdersByCustomer(Long customerId) {
         return orderRepository.findByCustomerId(customerId);
     }
 
-    public java.util.List<Order> getAllOrders() {
+    public List<Order> getAllOrders() {
         return orderRepository.findAll();
     }
 }

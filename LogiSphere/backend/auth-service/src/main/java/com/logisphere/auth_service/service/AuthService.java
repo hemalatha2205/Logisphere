@@ -92,6 +92,10 @@ public class AuthService {
             throw new RuntimeException("Email already registered");
         }
 
+        if (role == Role.ADMIN) {
+            throw new IllegalArgumentException("Self-registration as ADMIN is not permitted.");
+        }
+
         User user = new User();
         user.setFullName(fullName != null ? fullName.trim() : "");
         user.setEmail(normalizedEmail);

@@ -25,7 +25,7 @@ public class ProductController {
     private final ProductRepository productRepository;
     private final org.springframework.web.client.RestTemplate restTemplate = new org.springframework.web.client.RestTemplate();
 
-    @org.springframework.beans.factory.annotation.Value("${service.auth.url:http://localhost:8081}")
+    @org.springframework.beans.factory.annotation.Value("${service.auth.url:http://localhost:8082}")
     private String authUrl;
 
     public ProductController(ProductRepository productRepository) {

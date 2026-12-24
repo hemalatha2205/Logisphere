@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { supplierApi } from "../../api/supplierApi";
@@ -31,22 +31,22 @@ export default function MyProducts() {
   );
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="flex justify-between items-center mb-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6">
+      <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">My Products</h1>
           <p className="text-gray-500 mt-1">Manage your catalog and product details.</p>
         </div>
         <Link
           to="/supplier/products/new"
-          className="flex items-center gap-2 bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition-colors shadow-sm"
+          className="shrink-0 whitespace-nowrap flex items-center gap-2 bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition-colors shadow-sm"
         >
           <Plus size={20} />
           Add Product
         </Link>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
         <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center">
           <div className="relative w-full max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -78,12 +78,19 @@ export default function MyProducts() {
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-4">
                       {product.imageUrl ? (
-                        <img src={product.imageUrl} alt={product.name} className="w-12 h-12 rounded object-cover border border-gray-200" />
-                      ) : (
-                        <div className="w-12 h-12 bg-gray-100 rounded flex items-center justify-center text-gray-400 border border-gray-200">
-                          <Package size={24} />
-                        </div>
-                      )}
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          className="w-12 h-12 rounded object-cover border border-gray-200 shrink-0"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            e.currentTarget.parentElement?.querySelector(".img-fallback")?.classList.remove("hidden");
+                          }}
+                        />
+                      ) : null}
+                      <div className={`img-fallback w-12 h-12 bg-gray-100 rounded flex items-center justify-center text-gray-400 border border-gray-200 shrink-0 ${product.imageUrl ? "hidden" : ""}`}>
+                        <Package size={24} />
+                      </div>
                       <div>
                         <p className="font-medium text-gray-900">{product.name}</p>
                         <p className="text-xs text-gray-500">{product.brand || "No Brand"}</p>
