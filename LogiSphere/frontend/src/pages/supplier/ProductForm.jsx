@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supplierApi } from "../../api/supplierApi";
 import { useAuth } from "../../context/AuthContext";
@@ -67,7 +67,7 @@ export default function ProductForm() {
             images: imageList
           });
         }
-      } catch (err) {
+      } catch {
         setError("Failed to load product details.");
       } finally {
         setLoading(false);

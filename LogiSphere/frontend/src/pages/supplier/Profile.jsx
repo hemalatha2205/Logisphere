@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { supplierApi } from "../../api/supplierApi";
 import { User, Building2, MapPin, Mail, Phone, FileText, Package, ShieldCheck, ExternalLink } from "lucide-react";

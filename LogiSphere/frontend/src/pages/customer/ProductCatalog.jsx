@@ -53,10 +53,6 @@ export default function ProductCatalog() {
     return () => window.removeEventListener("logisphere_location_changed", handleLocationChange);
   }, []);
 
-  useEffect(() => {
-    fetchProducts();
-  }, [querySearch, queryCategory]);
-
   const fetchProducts = async () => {
     setLoading(true);
     setError(null);
@@ -92,6 +88,11 @@ export default function ProductCatalog() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchProducts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [querySearch, queryCategory]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();

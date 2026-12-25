@@ -28,9 +28,17 @@ class InventorySecurityTest {
     private InventoryService inventoryService;
     private InventoryController controller;
 
+    private static String activeSecret() {
+        String env = System.getenv("JWT_SECRET");
+        return (env != null && !env.isBlank()) ? env : TEST_SECRET;
+    }
+
     @BeforeAll
     static void initSecret() {
-        System.setProperty("jwt.secret", TEST_SECRET);
+        String env = System.getenv("JWT_SECRET");
+        if (env == null || env.isBlank()) {
+            System.setProperty("jwt.secret", TEST_SECRET);
+        }
     }
 
     @BeforeEach
@@ -41,7 +49,7 @@ class InventorySecurityTest {
     }
 
     private String userBearer(Long userId, String role) {
-        SecretKey key = Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
+        SecretKey key = Keys.hmacShaKeyFor(activeSecret().getBytes(StandardCharsets.UTF_8));
         return "Bearer " + Jwts.builder()
                 .subject("u" + userId + "@test.com")
                 .claim("userId", userId)

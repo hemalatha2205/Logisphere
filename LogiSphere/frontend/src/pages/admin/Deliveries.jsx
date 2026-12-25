@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { adminApi } from "../../api/adminApi";
 import {
-  Bike, Search, CheckCircle, XCircle, Eye, FileText, ExternalLink, X,
-  ShieldCheck, AlertTriangle, AlertCircle, Clock, RefreshCw, Car, CreditCard,
-  UserCheck, PauseCircle, PlayCircle
+  Bike, Search, CheckCircle, XCircle, Eye, FileText, X,
+  ShieldCheck, AlertTriangle, Clock, Car, CreditCard,
+  PauseCircle, PlayCircle
 } from "lucide-react";
 
 const STATUS_BADGES = {

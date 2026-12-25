@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { supplierApi } from "../../api/supplierApi";
 import { Archive, Plus, AlertCircle } from "lucide-react";
@@ -10,10 +10,6 @@ export default function Inventory() {
   const [restockData, setRestockData] = useState({ productId: null, quantity: "" });
   const [isRestocking, setIsRestocking] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
-
-  useEffect(() => {
-    fetchInventory();
-  }, [user.userId]);
 
   const fetchInventory = async () => {
     try {
@@ -37,6 +33,11 @@ export default function Inventory() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchInventory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.userId]);
 
   const handleRestock = async (e) => {
     e.preventDefault();

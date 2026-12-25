@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Truck, Mail, Lock, User, Phone, ArrowRight, Eye, EyeOff, Building2, MapPin, FileText, Upload, CheckCircle2, ShieldCheck, Calendar, CreditCard, Car } from "lucide-react";
+import { Truck, Mail, Lock, User, Phone, ArrowRight, Eye, EyeOff, Building2, MapPin, FileText, CheckCircle2, ShieldCheck, CreditCard, Car } from "lucide-react";
 import { registerUser, registerSupplier, registerDeliveryPerson } from "../api/authApi";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../utils/errorHandler";
@@ -36,12 +36,12 @@ function Register() {
   const [businessType, setBusinessType] = useState("Retail & General");
   const [ownerName, setOwnerName] = useState("");
   const [businessPhone, setBusinessPhone] = useState("");
-  const [businessEmail, setBusinessEmail] = useState("");
+  const [businessEmail] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [pinCode, setPinCode] = useState("");
-  const [warehouseLocation, setWarehouseLocation] = useState("");
+  const [warehouseLocation] = useState("");
   const [registrationNumber, setRegistrationNumber] = useState("");
   const [licenseDetails, setLicenseDetails] = useState("");
   const [latitude, setLatitude] = useState("");
@@ -137,7 +137,7 @@ function Register() {
     const hasUpper = /[A-Z]/.test(password);
     const hasLower = /[a-z]/.test(password);
     const hasDigit = /[0-9]/.test(password);
-    const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
+    const hasSpecial = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password);
 
     if (!hasMinLength || !hasUpper || !hasLower || !hasDigit || !hasSpecial) {
       setError("Password must be at least 12 characters and include uppercase, lowercase, digit, and special character.");
@@ -416,8 +416,8 @@ function Register() {
                         <span style={{ color: /[0-9]/.test(password) ? '#16a34a' : '#94a3b8' }}>
                           {/[0-9]/.test(password) ? '✓' : '•'} Number (0-9)
                         </span>
-                        <span style={{ color: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password) ? '#16a34a' : '#94a3b8', gridColumn: 'span 2' }}>
-                          {/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password) ? '✓' : '•'} Special character (!@#$%^&*...)
+                        <span style={{ color: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password) ? '#16a34a' : '#94a3b8', gridColumn: 'span 2' }}>
+                          {/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password) ? '✓' : '•'} Special character (!@#$%^&*...)
                         </span>
                       </div>
                     </div>

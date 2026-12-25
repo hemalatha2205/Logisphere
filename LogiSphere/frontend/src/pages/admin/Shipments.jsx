@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { adminApi } from "../../api/adminApi";
-import { Truck, Search, UserCheck, Send, CheckCircle, AlertCircle, X, RefreshCw } from "lucide-react";
+import { Truck, Search, Send, CheckCircle, AlertCircle, X, RefreshCw } from "lucide-react";
 
 export default function Shipments() {
   const [shipments, setShipments] = useState([]);

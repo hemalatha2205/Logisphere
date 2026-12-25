@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Package, CheckCircle, Clock, RefreshCw, Truck, AlertCircle } from "lucide-react";
+import { ArrowLeft, MapPin, Package, CheckCircle, RefreshCw, Truck, AlertCircle } from "lucide-react";
 import { getOrder } from "../../api/orderApi";
 import { getShipmentByOrderId } from "../../api/deliveryApi";
 import { useAuth } from "../../context/AuthContext";
@@ -41,7 +41,6 @@ export default function TrackShipment() {
   const { id: orderId } = useParams();
   const { user } = useAuth();
 
-  const [order, setOrder]       = useState(null);
   const [shipment, setShipment] = useState(null);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState(null);
@@ -62,7 +61,7 @@ export default function TrackShipment() {
         return;
       }
 
-      setOrder(orderData);
+      // Ownership check passed — load shipment status
 
       try {
         const shipmentData = await getShipmentByOrderId(orderId);

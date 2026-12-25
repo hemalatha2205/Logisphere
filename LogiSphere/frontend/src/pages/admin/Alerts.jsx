@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { adminApi } from "../../api/adminApi";
 import { Bell, AlertTriangle, Clock, Archive } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -13,7 +13,7 @@ export default function Alerts() {
       adminApi.getDeliveryPersons(),
       adminApi.getInventory(),
       adminApi.getShipments()
-    ]).then(([supRes, delRes, invRes, shipRes]) => {
+    ]).then(([supRes, delRes, invRes]) => {
       const generatedAlerts = [];
 
       // Pending Suppliers

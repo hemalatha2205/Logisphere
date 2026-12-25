@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { CheckSquare, Package, ChevronRight, AlertCircle } from "lucide-react";
+import { CheckSquare, ChevronRight, AlertCircle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { getAssignmentsByUserId, getShipment } from "../../api/deliveryApi";
 
@@ -25,7 +25,7 @@ export default function Completed() {
               const shipment = await getShipment(assignment.shipmentId);
               // if backend status didn't sync perfectly but shipment is delivered
               return { ...assignment, shipment };
-            } catch (err) {
+            } catch {
               return { ...assignment, shipment: null };
             }
           })

@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Truck, CheckSquare, Clock, PackageSearch, AlertCircle, ArrowRight,
-  ShieldCheck, AlertTriangle, FileText, UserCheck, RefreshCw, Eye, Calendar,
-  CreditCard, Car, ChevronRight, X, Upload
+  ShieldCheck, AlertTriangle, FileText, UserCheck, RefreshCw,
+  CreditCard, Car, X
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -113,7 +113,7 @@ export default function DeliveryDashboard() {
     setLoading(true);
     setError(null);
 
-    let currentPerson = null;
+    let currentPerson;
     try {
       currentPerson = await getDeliveryPersonByUserId(user.userId);
       setPerson(currentPerson);

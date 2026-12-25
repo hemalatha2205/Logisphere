@@ -9,13 +9,11 @@ export default function Home() {
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [approvedStores, setApprovedStores] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   const userLocation = getUserLocation();
 
   useEffect(() => {
-    setLoading(true);
     Promise.all([
       getProducts().catch(err => {
         console.error("Failed to load products", err);
@@ -28,8 +26,6 @@ export default function Home() {
     ]).then(([products, suppliers]) => {
       setFeaturedProducts((products || []).slice(0, 4));
       setApprovedStores(suppliers || []);
-    }).finally(() => {
-      setLoading(false);
     });
   }, []);
 

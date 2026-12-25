@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Truck, CheckSquare, Clock, Package, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, MapPin, Package, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { getAssignmentsByUserId, getShipment, updateShipmentStatus, getDeliveryPersonByUserId } from "../../api/deliveryApi";
 

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import {
   User, Lock, ShieldAlert, CheckCircle2, AlertCircle,
-  Building2, MapPin, Phone, Mail, Eye, EyeOff, Save, RefreshCw, LogOut
+  Building2, Eye, EyeOff, Save, RefreshCw, LogOut
 } from "lucide-react";
 import {
   getUserProfile, updateUserProfile, changePassword, deactivateAccount
@@ -10,7 +10,7 @@ import {
 import { getErrorMessage } from "../utils/errorHandler";
 
 export default function AccountSettings() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const [activeTab, setActiveTab] = useState("profile"); // 'profile' | 'security' | 'danger'
 
   // Loading & Feedback states
@@ -56,10 +56,6 @@ export default function AccountSettings() {
   const [deactivateConfirmation, setDeactivateConfirmation] = useState("");
   const [showDeactivatePassword, setShowDeactivatePassword] = useState(false);
 
-  useEffect(() => {
-    fetchProfile();
-  }, []);
-
   const fetchProfile = async () => {
     try {
       setLoading(true);
@@ -94,6 +90,10 @@ export default function AccountSettings() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchProfile();
+  }, []);
 
   const handleProfileSubmit = async (e, resubmit = false) => {
     if (e) e.preventDefault();
@@ -149,7 +149,7 @@ export default function AccountSettings() {
     const hasUpper = /[A-Z]/.test(newPassword);
     const hasLower = /[a-z]/.test(newPassword);
     const hasDigit = /[0-9]/.test(newPassword);
-    const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(newPassword);
+    const hasSpecial = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword);
 
     if (!hasMinLength || !hasUpper || !hasLower || !hasDigit || !hasSpecial) {
       setMessage({
@@ -687,8 +687,8 @@ export default function AccountSettings() {
                       <span style={{ color: /[0-9]/.test(newPassword) ? "#16a34a" : "#94a3b8", display: "flex", alignItems: "center", gap: "5px" }}>
                         {/[0-9]/.test(newPassword) ? "✓" : "•"} Numeric digit (0-9)
                       </span>
-                      <span style={{ color: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(newPassword) ? "#16a34a" : "#94a3b8", gridColumn: "span 2", display: "flex", alignItems: "center", gap: "5px" }}>
-                        {/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(newPassword) ? "✓" : "•"} Special character (!@#$%^&*...)
+                      <span style={{ color: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword) ? "#16a34a" : "#94a3b8", gridColumn: "span 2", display: "flex", alignItems: "center", gap: "5px" }}>
+                        {/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword) ? "✓" : "•"} Special character (!@#$%^&*...)
                       </span>
                     </div>
                   </div>
